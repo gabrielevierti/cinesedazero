@@ -1,0 +1,17 @@
+{
+  "name": "cinese-da-zero",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Corso di cinese mandarino per chi parla italiano, da zero al livello HSK 1",
+  "scripts": {
+    "build": "node build.js",
+    "anteprima": "node strumenti/anteprima.js"
+  },
+  "devDependencies": {
+    "hanzi-writer-data": "2.0.1",
+    "pinyin-pro": "3.29.5"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
