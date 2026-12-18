@@ -105,13 +105,14 @@ function numPy(z) {
 /* ───────────────────────── dati ───────────────────────── */
 const LEX = new Map(), CHR = new Map(), LEZ = [], FOND = [];
 let FERMATE = [], TRATTI = null, trattiP = null, ESEMPI = null, OMOFONI = new Set();
-const LINEE = [
-  { n: 0, nome: "Fondamenta", di: "Toni, pinyin, caratteri. Grigia come il tono neutro." },
-  { n: 1, nome: "Primi incontri", di: "Rossa come il primo tono." },
-  { n: 2, nome: "Vita quotidiana", di: "Arancio come il secondo tono." },
-  { n: 3, nome: "In giro", di: "Verde come il terzo tono." },
-  { n: 4, nome: "Raccontare", di: "Blu come il quarto tono." },
-];
+// Livelli e linee arrivano da data/corso.json (lo scrive build.js da content/corso.js): per aggiungere un livello non si tocca questo file.
+// I colori sono quattro, come i toni, e si ripetono: la linea 5 è rossa come la 1.
+let LINEE = [{ n: 0, lv: 0, nome: "Fondamenta", di: "Toni, pinyin, caratteri. Grigia come il tono neutro." }], LIVELLI = [];
+const COLORE = ["", "Rossa come il primo tono.", "Arancio come il secondo tono.", "Verde come il terzo tono.", "Blu come il quarto tono."];
+const cl = (n) => (n ? ((n - 1) % 4) + 1 : 0);
+const NUM = ["zero", "una", "due", "tre", "quattro", "cinque", "sei", "sette", "otto", "nove", "dieci"], inLettere = (n) => NUM[n] || String(n);
+// la verifica finale di un livello: per il primo resta "v0", com'era prima dei livelli, così i progressi salvati valgono ancora
+const idFinale = (lv) => (lv === 1 ? "v0" : "v0-" + lv);
 const PUNT = /[“（”），。？！、：；…—\[\]]/g, PUNT1 = /[“（”），。？！、：；…—\[\]]/;
 const puro = (z) => z.replace(/[|+]/g, "");
 const CJK = /([\u2e80-\u2fdf\u3400-\u9fff]+)/;
@@ -124,9 +125,9 @@ function marcaCinese(root) {
 
 async function caricaDati() {
   const j = (u) => fetch(u).then((r) => { if (!r.ok) throw new Error(u); return r.json(); });
-  const [lex, lez, car, fond] = await Promise.all([j("data/lessico.json"), j("data/lezioni.json"), j("data/caratteri.json"), j("data/fondamenta.json")]);
+  const [lex, lez, car, fond, corso] = await Promise.all([j("data/lessico.json"), j("data/lezioni.json"), j("data/caratteri.json"), j("data/fondamenta.json"), j("data/corso.json")]);
   for (const r of lex) LEX.set(r[0], { w: r[0], py: r[1], t: r[2], pos: r[3], it: r[4], l: r[5], tag: r[6], sy: r[7] });
-  for (const r of car) CHR.set(r[0], { c: r[0], p: r[1], i: r[2], l: r[3], n: r[4], w: r[5] });
+  for (const r of car) CHR.set(r[0], { c: r[0], p: r[1], i: r[2], l: r[3], n: r[4], w: r[5], lv: r[6] || 1 });
   lez.forEach((l) => LEZ.push(l));
   fond.forEach((s) => FOND.push(s));
   // omofoni: non vanno bene per gli esercizi di ascolto
@@ -134,16 +135,25 @@ async function caricaDati() {
   for (const e of LEX.values()) { const k = e.py.toLowerCase(); perPy.set(k, (perPy.get(k) || []).concat(e.w)); }
   for (const g of perPy.values()) if (g.length > 1) g.forEach((w) => OMOFONI.add(w));
   // l'ordine delle fermate
-  FOND.forEach((f, i) => FERMATE.push({ id: f.id, k: "f", linea: 0, num: i + 1, z: f.z, p: f.p, i: f.i, sub: f.sub }));
-  for (let ln = 1; ln <= 4; ln++) {
-    LEZ.filter((l) => l.line === ln).forEach((l, i) => FERMATE.push({ id: "l" + l.n, k: "l", linea: ln, num: i + 1, n: l.n, z: puro(l.z), p: l.p.split("|").join(" "), i: l.i, sub: l.sub }));
-    FERMATE.push({ id: "v" + ln, k: "v", linea: ln, z: "测验", p: "cèyàn", i: "Verifica della linea " + ln, sub: "Venti domande sulle sei fermate della linea" });
+  FOND.forEach((f, i) => FERMATE.push({ id: f.id, k: "f", linea: 0, lv: 0, num: i + 1, tot: FOND.length, z: f.z, p: f.p, i: f.i, sub: f.sub }));
+  LIVELLI = corso.livelli;
+  for (const lv of LIVELLI) {
+    for (const ln of lv.linee) {
+      LINEE.push({ n: ln.n, lv: lv.n, nome: ln.nome, di: COLORE[cl(ln.n)] });
+      const sue = LEZ.filter((l) => l.line === ln.n);
+      sue.forEach((l, i) => FERMATE.push({ id: "l" + l.n, k: "l", linea: ln.n, lv: lv.n, num: i + 1, tot: sue.length, n: l.n, z: puro(l.z), p: l.p.split("|").join(" "), i: l.i, sub: l.sub }));
+      FERMATE.push({ id: "v" + ln.n, k: "v", linea: ln.n, lv: lv.n, z: "测验", p: "cèyàn", i: "Verifica della linea " + ln.n, sub: "Venti domande sulle fermate della linea" });
+    }
+    const ultima = lv.linee[lv.linee.length - 1];
+    if (ultima) FERMATE.push({ id: idFinale(lv.n), k: "v", fin: 1, linea: ultima.n, lv: lv.n, z: "终点站", p: "zhōngdiǎnzhàn", i: LIVELLI.length > 1 ? "Capolinea " + lv.nome + ": verifica finale" : "Capolinea: verifica finale", sub: "Trenta domande su tutto il livello" });
   }
-  FERMATE.push({ id: "v0", k: "v", linea: 4, z: "终点站", p: "zhōngdiǎnzhàn", i: "Capolinea: verifica finale", sub: "Trenta domande su tutto il corso" });
 }
-function caricaTratti() {
-  if (!trattiP) trattiP = fetch("data/tratti.json").then((r) => r.json()).then((a) => { TRATTI = new Map(a.map((r) => [r[0], r])); });
-  return trattiP;
+// i tratti stanno in un file per livello, caricato quando serve un carattere di quel livello
+function caricaTratti(ch) {
+  const lv = (CHR.get(ch) || {}).lv || 1;
+  if (!TRATTI) { TRATTI = new Map(); trattiP = {}; }
+  if (!trattiP[lv]) trattiP[lv] = fetch(lv === 1 ? "data/tratti.json" : "data/tratti-" + lv + ".json").then((r) => r.json()).then((a) => { a.forEach((r) => TRATTI.set(r[0], r)); }).catch(() => { trattiP[lv] = null; });
+  return trattiP[lv];
 }
 function esempiDi(w, max) {
   if (!ESEMPI) {
@@ -322,7 +332,7 @@ function riquadro(ch, lato, o) {
   const out = { el: box, writer: null, pronto: null };
   const ripiego = () => { dentro.textContent = ch; dentro.classList.add("tzg-testo"); dentro.lang = "zh-Hans"; dentro.style.fontSize = Math.round(lato * 0.74) + "px"; };
   if (!W.HanziWriter) { ripiego(); out.pronto = Promise.resolve(null); return out; }
-  out.pronto = caricaTratti().then(() => {
+  out.pronto = caricaTratti(ch).then(() => {
     const d = TRATTI.get(ch);
     if (!d) { ripiego(); return null; }
     out.writer = W.HanziWriter.create(dentro, ch, {
@@ -349,7 +359,7 @@ function chiudiScheda() { if (dlg.open) dlg.close(); }
 const btnChiudi = () => h("button", { class: "chiudi", type: "button", "aria-label": "Chiudi", onclick: chiudiScheda }, ico("x"));
 function dove(e) {
   if (e.tag === "nome") return "nome proprio";
-  if (e.tag === "extra") return "parola in più, fuori dalla lista HSK 1";
+  if (e.tag === "extra") return "parola in più, fuori dalle liste HSK";
   const st = FERMATE.find((f) => f.n === e.l);
   return (e.tag === "deriv" ? "forma derivata, " : "") + (st ? "linea " + st.linea + ", fermata " + st.num : "");
 }
@@ -432,7 +442,7 @@ function prossimoIntervallo(w, v) {
 }
 
 /* ───────────────────────── stato dell'interfaccia ───────────────────────── */
-const UI = { tab: "dialogo", tabDi: "", sess: null, rip: null, cerca: "", filtro: "tutte", conv: "" };
+const UI = { tab: "dialogo", tabDi: "", sess: null, rip: null, cerca: "", filtro: "tutte", conv: "", livello: 0 };
 const fatta = (id) => !!S.done[id];
 const prossima = () => { let ult = -1; FERMATE.forEach((f, i) => { if (fatta(f.id)) ult = i; }); return FERMATE.find((f, i) => i > ult && !fatta(f.id)) || FERMATE.find((f) => !fatta(f.id)) || null; };
 const vicina = (st, d) => { const i = FERMATE.indexOf(st) + d; return FERMATE[i] || null; };
@@ -455,9 +465,9 @@ function dipingiNav() {
 function segnale(st, o) {
   o = o || {};
   const prec = vicina(st, -1), succ = vicina(st, 1);
-  return h("header", { class: "segnale ln" + st.linea },
+  return h("header", { class: "segnale ln" + cl(st.linea) },
     h("div", { class: "segnale-su" },
-      h("div", { class: "segnale-riga" }, h("span", { class: "pallino" }, st.linea), h("span", null, o.sopra || (st.k === "v" ? "Linea " + st.linea : "Linea " + st.linea + ", fermata " + st.num + " di 6"))),
+      h("div", { class: "segnale-riga" }, h("span", { class: "pallino" }, st.linea), h("span", null, o.sopra || (st.k === "v" ? "Linea " + st.linea : "Linea " + st.linea + ", fermata " + st.num + " di " + st.tot))),
       h("h1", { class: "segnale-nome", lang: "zh-Hans" }, st.z),
       h("p", { class: "segnale-py" }, st.p),
       h("p", { class: "segnale-it" }, st.i),
@@ -473,21 +483,25 @@ function vistaMappa() {
   const p = prossima();
   const iniziato = Object.keys(S.done).length > 0;
   const root = h("div", { class: "vista" });
-  if (p) root.append(segnale(p, { soloAvanti: true, sopra: h("span", null, h("span", { lang: "zh-Hans" }, "下一站"), "  Prossima fermata"), sotto: "Linea " + p.linea + (p.k === "v" ? "" : ", fermata " + p.num + " di 6"), azione: h("a", { class: "btn", href: "#" + p.id }, iniziato ? "Riprendi il viaggio" : "Si parte") }));
-  else root.append(h("header", { class: "segnale ln4" }, h("div", { class: "segnale-su" }, h("h1", { class: "segnale-nome", lang: "zh-Hans" }, "终点站"), h("p", { class: "segnale-py" }, "zhōngdiǎnzhàn"), h("p", { class: "segnale-it" }, "Capolinea: hai percorso tutte le fermate"), h("p", { class: "segnale-sub" }, "Continua con il ripasso per non perdere quello che hai imparato."), h("a", { class: "btn", href: "#ripasso" }, "Vai al ripasso")), h("div", { class: "binario" }, h("span", null, "300 parole, 246 caratteri"))));
-  if (!iniziato) root.append(h("p", { style: "max-width:60ch" }, "Cinese mandarino per chi parla italiano, da zero al livello HSK 1. Sei fermate di fondamenta su toni, pinyin e caratteri, poi quattro linee da sei lezioni. Segui l'ordine della mappa, oppure tocca la fermata che ti serve."));
+  if (p) root.append(segnale(p, { soloAvanti: true, sopra: h("span", null, h("span", { lang: "zh-Hans" }, "下一站"), "  Prossima fermata"), sotto: "Linea " + p.linea + (p.k === "v" ? "" : ", fermata " + p.num + " di " + p.tot), azione: h("a", { class: "btn", href: "#" + p.id }, iniziato ? "Riprendi il viaggio" : "Si parte") }));
+  else root.append(h("header", { class: "segnale ln4" }, h("div", { class: "segnale-su" }, h("h1", { class: "segnale-nome", lang: "zh-Hans" }, "终点站"), h("p", { class: "segnale-py" }, "zhōngdiǎnzhàn"), h("p", { class: "segnale-it" }, "Capolinea: hai percorso tutte le fermate"), h("p", { class: "segnale-sub" }, "Continua con il ripasso per non perdere quello che hai imparato."), h("a", { class: "btn", href: "#ripasso" }, "Vai al ripasso")), h("div", { class: "binario" }, h("span", null, LIVELLI.reduce((a, l) => a + l.parole, 0) + " parole, " + LIVELLI.reduce((a, l) => a + l.caratteri, 0) + " caratteri"))));
+  if (!iniziato) root.append(h("p", { style: "max-width:60ch" }, "Cinese mandarino per chi parla italiano, da zero al livello " + LIVELLI[LIVELLI.length - 1].nome + ". " + inLettere(FOND.length).replace(/^./, (c) => c.toUpperCase()) + " fermate di fondamenta su toni, pinyin e caratteri, poi " + inLettere(LINEE.length - 1) + " linee di lezioni. Segui l'ordine della mappa, oppure tocca la fermata che ti serve."));
   const nr = daRipassare().length, np = Object.keys(S.srs).length, nf = FERMATE.filter((f) => f.k !== "v" && fatta(f.id)).length;
   root.append(h("p", { class: "stato" },
     h("span", null, h("b", null, nf), " fermate su " + FERMATE.filter((f) => f.k !== "v").length),
     h("span", null, h("b", null, np), np === 1 ? " parola nel ripasso" : " parole nel ripasso"),
     nr ? h("a", { href: "#ripasso" }, nr + (nr === 1 ? " da ripassare oggi" : " da ripassare oggi")) : null));
-  for (const ln of LINEE) {
-    const ff = FERMATE.filter((f) => f.linea === ln.n && f.id !== "v0");
+  // con più livelli la mappa ne mostra uno alla volta (le fondamenta stanno col primo): si parte da quello della prossima fermata
+  let lvVisto = UI.livello || (p && p.lv) || 1;
+  if (!LIVELLI.some((l) => l.n === lvVisto)) lvVisto = LIVELLI[0].n;
+  if (LIVELLI.length > 1) root.append(h("div", { class: "schede livelli", role: "tablist" }, LIVELLI.map((l) => h("button", { type: "button", role: "tab", "aria-selected": l.n === lvVisto ? "true" : "false", onclick: () => { UI.livello = l.n; disegna(); } }, l.nome))));
+  for (const ln of LINEE.filter((x) => x.lv === lvVisto || (x.lv === 0 && lvVisto === LIVELLI[0].n))) {
+    const ff = FERMATE.filter((f) => f.linea === ln.n);
     const vere = ff.filter((f) => f.k !== "v"), fatte = vere.filter((f) => fatta(f.id)).length;
-    root.append(h("section", { class: "linea ln" + ln.n },
+    root.append(h("section", { class: "linea ln" + cl(ln.n) },
       h("h2", null, h("span", { class: "pallino" }, ln.n), "Linea " + ln.n + ": " + ln.nome, h("small", null, fatte + " di " + vere.length)),
       h("p", { class: "di" }, ln.di),
-      h("ol", { class: "fermate" }, ff.concat(ln.n === 4 ? [FERMATE.find((f) => f.id === "v0")] : []).map((f) => {
+      h("ol", { class: "fermate" }, ff.map((f) => {
         const d = S.done[f.id];
         return h("li", { class: (f.k === "v" ? "scambio " : "") + (d ? "fatta" : p && p.id === f.id ? "prossima" : "") },
           h("a", { href: "#" + f.id }, h("span", { class: "nodo" }, d ? ico("ok") : null),
@@ -606,9 +620,9 @@ function vistaLezione(st) {
   const L = LEZ.find((l) => l.n === st.n);
   if (UI.tabDi !== st.id) { UI.tabDi = st.id; UI.tab = "dialogo"; }
   S.last = { id: st.id, t: Date.now() }; salvaLocale();
-  const corpo = h("div", { class: "pannello ln" + st.linea });
+  const corpo = h("div", { class: "pannello ln" + cl(st.linea) });
   const mostra = () => { corpo.replaceChildren(({ dialogo: tabDialogo, parole: tabParole, grammatica: tabGrammatica, caratteri: tabCaratteri, esercizi: tabEsercizi })[UI.tab](L, st)); };
-  const barra = h("div", { class: "schede ln" + st.linea, role: "tablist" }, SCHEDE.map((s) => h("button", { type: "button", role: "tab", "aria-selected": UI.tab === s[0] ? "true" : "false", onclick: (e) => { UI.tab = s[0]; $$("button", barra).forEach((b) => b.setAttribute("aria-selected", b === e.currentTarget ? "true" : "false")); Voce.ferma(); mostra(); } }, s[1])));
+  const barra = h("div", { class: "schede ln" + cl(st.linea), role: "tablist" }, SCHEDE.map((s) => h("button", { type: "button", role: "tab", "aria-selected": UI.tab === s[0] ? "true" : "false", onclick: (e) => { UI.tab = s[0]; $$("button", barra).forEach((b) => b.setAttribute("aria-selected", b === e.currentTarget ? "true" : "false")); Voce.ferma(); mostra(); } }, s[1])));
   mostra();
   return h("div", { class: "vista" }, segnale(st), barra, corpo);
 }
@@ -767,7 +781,7 @@ function vistaSessione() {
   if (s.fine) return vistaEsito(s);
   const idx = s.fase === "ripeti" ? s.rifare[s.j] : s.i, q = s.qs[idx];
   const tot = s.qs.length + s.rifare.length, fatto = s.fase === "ripeti" ? s.qs.length + s.j : s.i;
-  const root = h("div", { class: "vista sessione ln" + s.linea });
+  const root = h("div", { class: "vista sessione ln" + cl(s.linea) });
   root.append(h("div", { class: "sess-top" }, h("div", { class: "barra", role: "progressbar", "aria-valuemin": 0, "aria-valuemax": tot, "aria-valuenow": fatto, "aria-label": "Domanda " + (fatto + 1) + " di " + tot }, h("i", { style: "width:" + Math.round((fatto / tot) * 100) + "%" })), h("button", { class: "esci", type: "button", onclick: () => { UI.sess = null; disegna(); } }, "Esci")));
   if (s.fase === "ripeti") root.append(h("p", { class: "tenue piccolo-t" }, "Rivediamo quelle sbagliate."));
   root.append(h("p", { class: "ist" }, q.ist));
@@ -805,8 +819,8 @@ function chiudiSessione() {
 function vistaEsito(s) {
   const st = FERMATE.find((f) => f.id === s.id), succ = vicina(st, 1), passato = s.pct >= 70;
   const unici = Array.from(new Set(s.sbagli.filter(Boolean)));
-  return h("div", { class: "vista ln" + s.linea },
-    h("header", { class: "segnale ln" + s.linea }, h("div", { class: "segnale-su" },
+  return h("div", { class: "vista ln" + cl(s.linea) },
+    h("header", { class: "segnale ln" + cl(s.linea) }, h("div", { class: "segnale-su" },
       h("div", { class: "segnale-riga" }, h("span", { class: "pallino" }, s.linea), h("span", null, st.i)),
       h("p", { class: "esito-n" }, s.pct, h("span", { style: "font-size:1.2rem;font-weight:600" }, " su 100")),
       h("p", { class: "segnale-it" }, passato ? (s.verifica ? "Verifica superata" : "Fermata completata") : s.pct >= 50 ? "Ci sei quasi" : "Ancora un giro"),
@@ -880,12 +894,12 @@ function dScr(q, zona, chiudi) {
 }
 
 /* ───────────────────────── verifiche ───────────────────────── */
-const lezioniDi = (st) => (st.id === "v0" ? LEZ : LEZ.filter((l) => l.line === st.linea));
+const lezioniDi = (st) => (st.fin ? LEZ.filter((l) => (l.lv || 1) === st.lv) : LEZ.filter((l) => l.line === st.linea));
 function vistaVerifica(st) {
-  const d = S.done[st.id], grande = st.id === "v0";
-  return h("div", { class: "vista ln" + st.linea }, segnale(st),
+  const d = S.done[st.id], grande = !!st.fin;
+  return h("div", { class: "vista ln" + cl(st.linea) }, segnale(st),
     h("div", { class: "testo" },
-      h("p", null, grande ? "Trenta domande pescate da tutte e ventiquattro le lezioni: parole, frasi da completare, frasi da ordinare e comprensione. È una prova pensata per questo corso, per capire se sei pronto a metterti alla prova con l'esame vero." : "Venti domande pescate dalle sei lezioni della linea " + st.linea + ". Qui gli errori non si ripetono alla fine: conta la prima risposta."),
+      h("p", null, grande ? "Trenta domande pescate da tutte le " + lezioniDi(st).length + " lezioni del livello: parole, frasi da completare, frasi da ordinare e comprensione. È una prova pensata per questo corso, per capire se sei pronto a metterti alla prova con l'esame vero." : "Venti domande pescate dalle lezioni della linea " + st.linea + ". Qui gli errori non si ripetono alla fine: conta la prima risposta."),
       h("p", { class: "tenue" }, "Si supera con 70 punti su 100." + (d ? " Il tuo risultato migliore: " + d[0] + " su 100." : ""))),
     h("div", { class: "fila" }, h("button", { class: "btn", type: "button", onclick: () => { UI.sess = nuovaSessione(st.id, sessioneVerifica(lezioniDi(st), grande), st.linea, true); disegna(); } }, d ? "Rifai la verifica" : "Comincia la verifica"), h("a", { class: "btn sec", href: "#mappa" }, "Torna alla mappa")));
 }
@@ -960,7 +974,7 @@ function vistaDizionario() {
   const filtra = () => {
     const q = senzaAccenti(nudo(campo.value.trim())).replace(/[\s’']/g, "");
     const r = !q ? tutte : tutte.filter((e) => e.w.indexOf(campo.value.trim()) >= 0 || senzaAccenti(nudo(e.py)).replace(/[\s’']/g, "").indexOf(q) >= 0 || senzaAccenti(e.it).replace(/\s/g, "").indexOf(q) >= 0);
-    conta.textContent = r.length + (r.length === 1 ? " parola" : " parole") + (q ? "" : ": le 300 del livello HSK 1, le forme derivate e i nomi propri del corso");
+    conta.textContent = r.length + (r.length === 1 ? " parola" : " parole") + (q ? "" : ": le " + LIVELLI.reduce((a, l) => a + l.parole, 0) + " delle liste HSK (" + LIVELLI.map((l) => l.nome).join(", ") + "), le forme derivate e i nomi propri del corso");
     lista.replaceChildren.apply(lista, r.map(rigaParola));
   };
   campo.addEventListener("input", () => { UI.cerca = campo.value; filtra(); });

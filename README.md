@@ -2,7 +2,7 @@
 
 Corso interattivo di cinese mandarino per chi parla italiano, da zero al livello HSK 1. Si segue una mappa in stile metropolitana: ogni lezione è una fermata, e le quattro linee hanno i colori dei quattro toni.
 
-Sito: <https://gabrielevierti.github.io/cinese-da-zero/> (attivo dopo la pubblicazione, vedi sotto)
+Sito: <https://gabrielevierti.github.io/cinesedazero/>
 
 ## Cosa c'è dentro
 
@@ -13,19 +13,11 @@ Sito: <https://gabrielevierti.github.io/cinese-da-zero/> (attivo dopo la pubblic
 
 Il sito è statico: niente account, niente cookie, niente statistiche, nessuna richiesta ad altri siti (font e libreria sono nella repo). I progressi restano nel browser; dalla pagina *Altro* si esportano e si ripristinano con un codice.
 
-## Pubblicare su GitHub Pages
+## Pubblicazione
 
-Il sito è la cartella `docs/`, già pronta: non c'è niente da compilare.
+Il sito è la cartella `docs/`, pubblicata con GitHub Pages dal ramo `main` (su github.com: **Settings › Pages**, *Deploy from a branch*, ramo **main**, cartella **/docs**). Non c'è niente da compilare: ogni push su `main` aggiorna il sito in un minuto o due.
 
-1. Metti la cartella `cinese-da-zero` dove tieni le altre repo, per esempio `Documenti/GitHub`.
-2. In GitHub Desktop: **File › Add Local Repository** e scegli la cartella. Desktop avvisa che non è ancora una repo Git: clicca **create a repository**, lascia tutto com'è (niente README, niente Git ignore, niente licenza: ci sono già) e conferma con **Create Repository**.
-3. Clicca **Publish repository**, togli la spunta da **Keep this code private** e pubblica. Con un account GitHub gratuito, Pages funziona solo sulle repo pubbliche.
-4. Su github.com apri la repo, poi **Settings › Pages**. In *Build and deployment* scegli **Deploy from a branch**, ramo **main**, cartella **/docs**, e salva.
-5. Dopo un minuto o due il sito risponde all'indirizzo qui sopra.
-
-Da lì in poi ogni push su `main` aggiorna il sito.
-
-Se dai alla repo un altro nome cambia solo l'indirizzo: nel sito i percorsi sono relativi e il collegamento a GitHub si ricava dall'indirizzo. Restano da aggiornare il link in cima a questo file e `BASE` in `strumenti/anteprima.js`. Con un dominio tuo, scrivi l'indirizzo della repo nella costante `REPO` in cima a `docs/assets/app.js`.
+Nel sito i percorsi sono relativi e il collegamento a GitHub si ricava dall'indirizzo, quindi cambiare nome alla repo non rompe niente: restano da aggiornare il link in cima a questo file e `BASE` in `strumenti/anteprima.js`. Con un dominio tuo, scrivi l'indirizzo della repo nella costante `REPO` in cima a `docs/assets/app.js`.
 
 ## Com'è fatta la repo
 
@@ -37,9 +29,10 @@ docs/                    il sito pubblicato
   assets/font/           Overpass e il font del pinyin, con le loro licenze
   assets/vendor/         Hanzi Writer, per le animazioni dei tratti
   assets/icone/          icone del sito
-  data/*.json            lezioni, lessico, caratteri, tratti: li scrive build.js, non si toccano a mano
+  data/*.json            struttura del corso, lezioni, lessico, caratteri, tratti: li scrive build.js, non si toccano a mano
   manifest.webmanifest   per aggiungere il corso alla schermata Home
 content/                 i contenuti, da qui si lavora
+  corso.js               la struttura: i livelli e, per ognuno, le sue linee
   lexicon.js             le parole (con la lezione in cui entrano) e le schede dei caratteri
   linea1.js … linea4.js  le 24 lezioni
   fondamenta.html        le 6 fermate della Linea 0
@@ -56,10 +49,10 @@ Serve [Node.js](https://nodejs.org) 18 o più recente.
 ```
 npm install          # una volta sola
 npm run build        # dopo ogni modifica in content/
-npm run anteprima    # poi apri http://localhost:8080/cinese-da-zero/
+npm run anteprima    # poi apri http://localhost:8080/cinesedazero/
 ```
 
-Per cambiare solo l'aspetto o il comportamento (`docs/index.html`, `docs/assets/`) non serve il build: basta l'anteprima. La pagina aperta dal disco con un doppio clic non funziona, perché non può leggere i file in `data/`.
+Per cambiare solo l'aspetto o il comportamento (`docs/index.html`, `docs/assets/`) non serve il build: basta l'anteprima. Lo stile parte dal telefono; da 900 px compare il menu laterale e da 1100 px c'è il layout orizzontale (in `stile.css`, il blocco «Layout orizzontale»): mappa a tabellone con le linee affiancate, cartello della fermata fermo a sinistra, dialoghi e grammatica su due colonne, domanda e risposte fianco a fianco negli esercizi. La pagina aperta dal disco con un doppio clic non funziona, perché non può leggere i file in `data/`.
 
 ### Come si scrive il cinese
 
@@ -77,11 +70,25 @@ Il cinese si scrive a parole separate da spazi, e il pinyin lo mette il build: q
 
 La punteggiatura cinese si attacca alla parola che la precede. Una parola nuova si aggiunge in `lexicon.js` con la lezione in cui entra; un carattere nuovo vuole anche la sua scheda in `chars`.
 
+### Aggiungere un livello
+
+Il sito non sa quanti livelli ci sono: legge `docs/data/corso.json`, che il build scrive a partire da `content/corso.js`. Per il livello 2, e allo stesso modo per i successivi:
+
+1. Metti in `ref/` l'elenco ufficiale delle parole (`hsk2.json`, stesso formato di `hsk1.json`) e, se vuoi il confronto, quello dei caratteri (`chars2.txt`).
+2. Crea `content/hsk2/lexicon.js` come `content/lexicon.js`: `words` con le parole del livello e la lezione in cui entrano, `extra`, e `chars` con le schede dei soli caratteri nuovi.
+3. Crea un file per ogni linea (`content/hsk2/linea5.js`, …) con le sue lezioni. Lezioni e linee si numerano di seguito per tutto il corso: il livello 2 comincia dalla lezione 25 e dalla linea 5. Ogni linea può avere quante lezioni vuoi.
+4. Aggiungi il livello in `content/corso.js`, copiando la voce del livello 1 e cambiando nome e percorsi.
+5. `npm run build`.
+
+Nel sito compaiono da soli: le schede dei livelli sulla mappa, le linee nuove (i quattro colori dei toni si ripetono), una verifica per linea e una verifica finale per livello, le parole nel dizionario e nel ripasso. I tratti dei caratteri vanno in un file per livello (`tratti.json`, `tratti-2.json`, …), caricato solo quando serve. I progressi già salvati restano validi.
+
+Due cose da sapere. Le frasi di un livello possono usare tutte le parole dei livelli precedenti, e una parola non può stare in due livelli: il build lo controlla. Tutte le lezioni stanno ancora in un solo file (`lezioni.json`, circa 280 KB per livello): con molti livelli converrà dividerlo e caricarlo a pezzi.
+
 ### Cosa controlla il build
 
 Se uno di questi controlli fallisce, il build si ferma senza toccare `docs/data/` e dice dove guardare:
 
-- tutte le 300 parole HSK 1 sono assegnate a una lezione, una volta sola;
+- tutte le parole dell'elenco ufficiale di ogni livello sono assegnate a una lezione di quel livello, una volta sola;
 - ogni parola usata in una frase esiste nel lessico;
 - una frase usa solo parole già introdotte fino a quella lezione;
 - ogni parola nuova compare almeno una volta nella sua lezione;

@@ -2,7 +2,8 @@
 // Costruisce i dati del sito (docs/data/) a partire dai contenuti in content/.
 //   npm install      una volta sola
 //   npm run build    dopo ogni modifica ai contenuti
-// - il pinyin delle 300 parole viene dal Syllabus HSK 2025 (ref/hsk1.json)
+// - la struttura (livelli e linee) sta in content/corso.js
+// - il pinyin delle parole ufficiali viene dal Syllabus HSK 2025 (ref/hsk1.json e i file dei livelli successivi)
 // - il pinyin delle frasi è generato dalle parole (con i cambi di tono di 不 e 一)
 // - ogni frase può usare solo parole già introdotte fino a quella lezione
 // Se un controllo fallisce il sito non viene toccato; con --force i file vengono scritti lo stesso.
@@ -137,8 +138,14 @@ function numPinyin(tok) {
 }
 
 // ───────────────────────── lessico ─────────────────────────
-const hsk1 = JSON.parse(fs.readFileSync(path.join(ROOT, "ref/hsk1.json"), "utf8"));
-const L = require("./content/lexicon.js");
+const CORSO = require("./content/corso.js");
+// i lessici dei livelli, fusi: parole e extra in fila, schede dei caratteri in un solo elenco
+const L = { chars: {} };
+for (const lv of CORSO.livelli) {
+  lv.src = require(path.join(ROOT, "content", lv.lessico));
+  lv.off = JSON.parse(fs.readFileSync(path.join(ROOT, lv.parole), "utf8"));
+  for (const [c, v] of Object.entries(lv.src.chars || {})) { if (L.chars[c]) err(`${lv.nome}: la scheda di «${c}» c'è già in un livello precedente`); L.chars[c] = v; }
+}
 const POS = { 名: "nome", 动: "verbo", 形: "aggettivo", 代: "pronome", 数: "numerale", 量: "classificatore", 副: "avverbio", 介: "preposizione", 连: "congiunzione", 助: "particella", 叹: "interiezione", 前缀: "prefisso", 后缀: "suffisso", 数量: "quantità" };
 const posIt = (raw) => {
   const main = raw.replace(/（[^）]*）/g, "").split("、").filter(Boolean);
@@ -146,20 +153,23 @@ const posIt = (raw) => {
 };
 const lex = new Map();
 {
-  const off = new Map(hsk1.map((r) => [r.w, r]));
   const seen = new Set();
-  for (const [w, l, it] of L.words) {
-    if (seen.has(w)) err(`lessico: «${w}» ripetuta`);
-    seen.add(w);
-    const o = off.get(w);
-    if (!o) { err(`lessico: «${w}» non è nella lista HSK 1`); continue; }
-    let py = o.py.replace(/’/g, "’").split("/")[0].trim();
-    lex.set(w, { w, py, pos: posIt(o.pos), it, l, tag: "hsk" });
-  }
-  for (const r of hsk1) if (!seen.has(r.w)) err(`lessico: manca la parola HSK 1 «${r.w}» (${r.py})`);
-  for (const [w, py, it, tag, l] of L.extra) {
-    if (lex.has(w)) err(`extra: «${w}» è già nel lessico`);
-    lex.set(w, { w, py, pos: tag === "nome" ? "nome proprio" : tag === "deriv" ? "forma derivata" : "parola extra", it, l, tag });
+  for (const lv of CORSO.livelli) {
+    const off = new Map(lv.off.map((r) => [r.w, r]));
+    const qui = new Set();
+    for (const [w, l, it] of lv.src.words) {
+      if (seen.has(w)) err(`lessico ${lv.nome}: «${w}» ripetuta`);
+      seen.add(w); qui.add(w);
+      const o = off.get(w);
+      if (!o) { err(`lessico: «${w}» non è nella lista ${lv.nome}`); continue; }
+      let py = o.py.replace(/’/g, "’").split("/")[0].trim();
+      lex.set(w, { w, py, pos: posIt(o.pos), it, l, tag: "hsk", lv: lv.n });
+    }
+    for (const r of lv.off) if (!qui.has(r.w)) err(`lessico: manca la parola ${lv.nome} «${r.w}» (${r.py})`);
+    for (const [w, py, it, tag, l] of lv.src.extra || []) {
+      if (lex.has(w)) err(`extra ${lv.nome}: «${w}» è già nel lessico`);
+      lex.set(w, { w, py, pos: tag === "nome" ? "nome proprio" : tag === "deriv" ? "forma derivata" : "parola extra", it, l, tag, lv: lv.n });
+    }
   }
   for (const e of lex.values()) {
     // sillabe con il loro separatore davanti: "bú kèqi" → ["bú", " kè", "qi"]
@@ -280,8 +290,25 @@ function inline(html, where, maxLesson) {
 }
 
 // ───────────────────────── lezioni ─────────────────────────
-const files = ["linea1", "linea2", "linea3", "linea4"].map((f) => path.join(ROOT, "content", f + ".js")).filter((f) => fs.existsSync(f));
-const lessonsSrc = files.flatMap((f) => require(f));
+// le linee si numerano di seguito lungo tutti i livelli; ogni lezione sta nella linea del file che la contiene
+const lessonsSrc = [];
+{
+  let linea = 0, atteso = 1;
+  for (const lv of CORSO.livelli) {
+    lv.linee.forEach((ln) => {
+      ln.n = ++linea;
+      const f = path.join(ROOT, "content", ln.file);
+      if (!fs.existsSync(f)) { err(`${lv.nome}: manca il file ${ln.file}`); return; }
+      for (const s of require(f)) {
+        if (s.n !== atteso) err(`${ln.file}: trovata la lezione ${s.n}, mi aspettavo la ${atteso} (le lezioni si numerano di seguito)`);
+        atteso = s.n + 1;
+        lessonsSrc.push({ ...s, line: ln.n, lv: lv.n });
+      }
+    });
+  }
+}
+const lvOfLesson = new Map(lessonsSrc.map((s) => [s.n, s.lv]));
+for (const e of lex.values()) if (lvOfLesson.has(e.l) && lvOfLesson.get(e.l) !== e.lv) err(`lessico: «${e.w}» è del livello ${e.lv} ma è assegnata alla lezione ${e.l}, che è del livello ${lvOfLesson.get(e.l)}`);
 const lessons = [];
 let nSent = 0;
 for (const s of lessonsSrc) {
@@ -289,7 +316,7 @@ for (const s of lessonsSrc) {
   const mk = (zh, it, tag, cap) => { nSent++; const r = sentence(zh, `${W} ${tag}`, n, cap); return { z: r.z, p: r.p, t: r.t, i: it }; };
   const title = sentence(s.zh, `${W} titolo`, n, true);
   const les = {
-    n, line: Math.ceil(n / 6), z: title.z, p: title.p, t: title.t, i: s.it, sub: s.sub, goals: s.goals,
+    n, line: s.line, lv: s.lv, z: title.z, p: title.p, t: title.t, i: s.it, sub: s.sub, goals: s.goals,
     words: [...lex.values()].filter((e) => e.l === n && e.tag !== "nome").map((e) => e.w),
     dia: (s.dialoghi || []).map((d, di) => ({ ti: d.titolo, sc: d.scena, r: d.righe.map(([who, zh, it], k) => ({ w: who, ...mk(zh, it, `dialogo ${di + 1}.${k + 1}`, true) })) })),
     gr: (s.grammatica || []).map((g, gi) => ({ ti: g.t, h: inline(g.h, `${W} grammatica ${gi + 1}`, n), es: (g.es || []).map(([zh, it], k) => mk(zh, it, `grammatica ${gi + 1} es.${k + 1}`)) })),
@@ -315,10 +342,11 @@ for (const s of lessonsSrc) {
 }
 
 // ───────────────────────── caratteri e tratti ─────────────────────────
-const charFirst = new Map();
+const charFirst = new Map(), charLv = new Map();
 for (const e of lex.values()) for (const c of [...e.w]) {
   const l = e.tag === "nome" ? 99 : e.l;
   if (!charFirst.has(c) || charFirst.get(c) > l) charFirst.set(c, l);
+  if (!charLv.has(c) || charLv.get(c) > e.lv) charLv.set(c, e.lv);
 }
 const chars = [];
 const strokes = [];
@@ -333,20 +361,23 @@ for (const [c, l] of [...charFirst.entries()].sort((a, b) => a[1] - b[1])) {
   if (fs.existsSync(f)) {
     const d = JSON.parse(fs.readFileSync(f, "utf8"));
     ns = d.strokes.length;
-    const rec = { c, s: d.strokes, m: d.medians };
+    const rec = { c, s: d.strokes, m: d.medians, lv: charLv.get(c) };
     if (d.radStrokes) rec.r = d.radStrokes;
     strokes.push(rec);
   } else warn(`tratti: nessun dato per «${c}»`);
-  chars.push({ c, p: info[0], i: info[1], l, n: ns, w: [...lex.values()].filter((e) => e.w.includes(c) && e.tag !== "nome").map((e) => e.w).slice(0, 8) });
+  chars.push({ c, p: info[0], i: info[1], l, lv: charLv.get(c), n: ns, w: [...lex.values()].filter((e) => e.w.includes(c) && e.tag !== "nome").map((e) => e.w).slice(0, 8) });
 }
 for (const c of Object.keys(L.chars)) if (!charFirst.has(c)) warn(`caratteri: scheda inutilizzata «${c}»`);
 
-// confronto con i 246 caratteri ufficiali
-if (fs.existsSync(path.join(ROOT, "ref/chars1.txt"))) {
-  const off = new Set([...fs.readFileSync(path.join(ROOT, "ref/chars1.txt"), "utf8").trim()]);
-  const mine = new Set([...lex.values()].filter((e) => e.tag === "hsk").flatMap((e) => [...e.w]));
-  const miss = [...off].filter((c) => !mine.has(c)), extra = [...mine].filter((c) => !off.has(c));
-  console.log(`caratteri HSK 1: ufficiali ${off.size}, nel lessico ${mine.size}; mancanti: ${miss.join("") || "—"}; in più: ${extra.join("") || "—"}`);
+// confronto con i caratteri ufficiali di ogni livello
+for (const lv of CORSO.livelli) {
+  if (!lv.caratteri || !fs.existsSync(path.join(ROOT, lv.caratteri))) continue;
+  const off = new Set([...fs.readFileSync(path.join(ROOT, lv.caratteri), "utf8").trim()]);
+  const mine = new Set([...lex.values()].filter((e) => e.tag === "hsk" && e.lv <= lv.n).flatMap((e) => [...e.w]));
+  const quelli = new Set([...lex.values()].filter((e) => e.tag === "hsk" && e.lv === lv.n).flatMap((e) => [...e.w]));
+  const miss = [...off].filter((c) => !mine.has(c)), extra = [...quelli].filter((c) => !off.has(c) && charLv.get(c) === lv.n);
+  lv.nCar = off.size;
+  console.log(`caratteri ${lv.nome}: ufficiali ${off.size}; mancanti: ${miss.join("") || "—"}; in più: ${extra.join("") || "—"}`);
 }
 
 // ───────────────────────── fondamenta ─────────────────────────
@@ -383,10 +414,17 @@ const lines = (arr) => "[\n" + arr.map((x) => JSON.stringify(x)).join(",\n") + "
 const lexOut = [...lex.values()].sort((a, b) => a.l - b.l).map((e) => [e.w, e.py, e.t, e.pos, e.it, e.l, e.tag, e.sy]);
 fs.writeFileSync(path.join(OUT, "lessico.json"), lines(lexOut));
 fs.writeFileSync(path.join(OUT, "lezioni.json"), lines(lessons));
-fs.writeFileSync(path.join(OUT, "caratteri.json"), lines(chars.map((c) => [c.c, c.p, c.i, c.l, c.n, c.w])));
-fs.writeFileSync(path.join(OUT, "tratti.json"), lines(strokes.map((s) => [s.c, s.s, s.m, s.r || 0])));
+fs.writeFileSync(path.join(OUT, "caratteri.json"), lines(chars.map((c) => [c.c, c.p, c.i, c.l, c.n, c.w, c.lv])));
+// i tratti pesano: un file per livello, che il sito carica solo quando serve (tratti.json è il livello 1)
+const trattiFile = (n) => (n === 1 ? "tratti.json" : `tratti-${n}.json`);
+for (const lv of CORSO.livelli) fs.writeFileSync(path.join(OUT, trattiFile(lv.n)), lines(strokes.filter((s) => s.lv === lv.n).map((s) => [s.c, s.s, s.m, s.r || 0])));
+// la struttura del corso, da cui il sito costruisce la mappa
+fs.writeFileSync(path.join(OUT, "corso.json"), JSON.stringify({ livelli: CORSO.livelli.map((lv) => ({
+  n: lv.n, nome: lv.nome, parole: lv.off.length, caratteri: lv.nCar || 0,
+  linee: lv.linee.map((ln) => ({ n: ln.n, nome: ln.nome })),
+})) }, null, 1) + "\n");
 fs.writeFileSync(path.join(OUT, "fondamenta.json"), lines(fond));
 fs.writeFileSync(path.join(OUT, "licenze.json"), lines([{ nome: "Arphic Public License", per: "dati dei tratti dei caratteri (Make Me a Hanzi)", testo: fs.readFileSync(path.join(ROOT, "node_modules/hanzi-writer-data/ARPHICPL.TXT"), "utf8") }]));
 const kb = (f) => (fs.statSync(path.join(OUT, f)).size / 1024).toFixed(0) + " KB";
 console.log(`OK · parole ${lexOut.length} (HSK ${lexOut.filter((e) => e[6] === "hsk").length}) · lezioni ${lessons.length} · frasi ${nSent} · caratteri ${chars.length}`);
-console.log(["lessico.json", "lezioni.json", "caratteri.json", "tratti.json"].map((f) => `${f} ${kb(f)}`).join(" · "));
+console.log(["lessico.json", "lezioni.json", "caratteri.json", ...CORSO.livelli.map((lv) => trattiFile(lv.n))].map((f) => `${f} ${kb(f)}`).join(" · "));

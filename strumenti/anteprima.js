@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Anteprima locale del sito, servito nella stessa sottocartella che avrà su GitHub Pages.
-//   npm run anteprima            poi apri http://localhost:8080/cinese-da-zero/
+//   npm run anteprima            poi apri http://localhost:8080/cinesedazero/
 //   npm run anteprima -- 3000    per usare un'altra porta
 // Serve perché, aperta dal disco con un doppio clic, la pagina non può leggere i file in data/.
 const http = require("http");
@@ -8,7 +8,7 @@ const fs = require("fs");
 const path = require("path");
 
 const DOCS = path.join(__dirname, "..", "docs");
-const BASE = "/cinese-da-zero/";
+const BASE = "/cinesedazero/";
 const porta = Number(process.argv[2]) || 8080;
 const TIPI = {
   ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8",

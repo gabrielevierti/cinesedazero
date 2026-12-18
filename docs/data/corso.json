@@ -1,0 +1,28 @@
+{
+ "livelli": [
+  {
+   "n": 1,
+   "nome": "HSK 1",
+   "parole": 300,
+   "caratteri": 246,
+   "linee": [
+    {
+     "n": 1,
+     "nome": "Primi incontri"
+    },
+    {
+     "n": 2,
+     "nome": "Vita quotidiana"
+    },
+    {
+     "n": 3,
+     "nome": "In giro"
+    },
+    {
+     "n": 4,
+     "nome": "Raccontare"
+    }
+   ]
+  }
+ ]
+}

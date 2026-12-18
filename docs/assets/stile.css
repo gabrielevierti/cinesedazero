@@ -72,8 +72,55 @@ button{font:inherit;color:inherit;cursor:pointer}
   #nav a[aria-current]::before{top:20%;bottom:20%;left:-10px;right:auto;width:3px;height:auto;border-radius:0 3px 3px 0}
   #nav .conto{position:static;margin-left:auto}
   .vista{padding:28px clamp(24px,5vw,72px) 64px}
-  .schede{margin:0;padding:0}
-  .schede button{flex:0 0 auto;padding:10px 16px;font-size:16px}
+  .vista > .schede{margin-left:0;margin-right:0;padding:0}
+  .vista > .schede button{font-size:15.5px;padding:11px 8px}
+  .vista{margin-inline:auto}
+}
+/* ── Layout orizzontale (finestra da 1100 px in su): la pagina usa la larghezza invece di allungarsi verso il basso. ──
+   Dove c'è un cartello di fermata (lezioni, fondamenta, verifiche) il cartello resta fermo a sinistra e il contenuto
+   gli scorre accanto. Il cartello attraversa tutte le righe della griglia (1 / 60: nessuna pagina ha tanti blocchi)
+   per poter restare agganciato in alto; lo spazio fra i blocchi è un margine, così le righe vuote non pesano. */
+@media (min-width:1100px){
+  .vista{max-width:1560px;padding:28px 40px 56px}
+  .vista:has(> .segnale + *){display:grid;grid-template-columns:minmax(280px,min(400px,32%)) minmax(0,1fr);align-content:start;gap:0 48px}
+  .vista:has(> .segnale + *) > *{grid-column:2;margin-bottom:18px}
+  .vista:has(> .segnale + *) > .segnale{grid-column:1;grid-row:1 / 60;align-self:start;position:sticky;top:28px;margin-bottom:0}
+  .vista:has(> .segnale + *) > .testo > h3:first-child{margin-top:0}
+  /* testo lungo: resta a una misura leggibile anche se lo spazio c'è */
+  .vista:has(> .segnale + *) > .testo{max-width:780px}
+
+  /* mappa: un tabellone. Il cartello della prossima fermata in alto a sinistra, le linee una accanto all'altra */
+  .vista:has(> .linea){grid-template-columns:repeat(auto-fit,minmax(238px,1fr));gap:0 32px}
+  .vista:has(> .linea) > *{grid-column:1 / -1}
+  .vista:has(> .linea) > .segnale{grid-column:1 / span 2;grid-row:1 / span 2;position:static;margin-bottom:30px}
+  .vista:has(> .linea) > p{grid-column:3 / -1;max-width:60ch}
+  .vista:has(> .linea) > p:not(.stato){align-self:end}
+  .vista:has(> .linea) > .stato{align-self:start}
+  .vista:has(> .linea) > .linea{grid-column:auto;margin-bottom:30px}
+  .vista:has(> .linea) .linea h2{font-size:1.06rem;align-items:flex-start}
+  .vista:has(> .linea) .linea h2 small{white-space:nowrap;padding-top:2px}
+
+  /* lezione: i dialoghi e i punti di grammatica si affiancano, il lessico va su più colonne */
+  .pannello:has(> .dialogo),.pannello:has(> .punto){display:grid;grid-template-columns:repeat(auto-fit,minmax(400px,1fr));gap:26px 44px;align-items:start}
+  .pannello:has(> .dialogo) > :not(.dialogo),.pannello:has(> .punto) > :not(.punto){grid-column:1 / -1}
+  .pannello > .punto,.pannello > .punto:first-child{border-top:0;padding-top:0}
+  .lessico{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:0 44px;border-top:0}
+  .lessico li{border-top:1px solid var(--filo);border-bottom:0}
+  .pannello .testo{max-width:none}
+
+  /* esercizi: la domanda a sinistra, le risposte a destra */
+  .vista.sessione{max-width:1240px}
+  .vista.sessione > .pannello:has(> .prompt + .opzioni){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px 56px;align-items:center;min-height:min(46vh,420px)}
+  .vista.sessione > .pannello:has(> .prompt + .opzioni) > :not(.prompt):not(.opzioni){grid-column:1 / -1}
+  .vista.sessione > .pannello:has(> .prompt + .opzioni) .prompt .gr{font-size:4.6rem}
+  .vista.sessione > .pannello:has(> .prompt + .opzioni) .prompt{align-items:center;text-align:center}
+  .vista.sessione > .pannello:not(:has(> .prompt + .opzioni)),.vista.sessione > .riscontro,.vista.sessione > .ist{max-width:860px}
+
+  /* pagine senza cartello: sezioni affiancate */
+  .vista:has(> .sezione){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:30px 56px;align-items:start}
+  .vista:has(> .sezione) > :not(.sezione){grid-column:1 / -1}
+  .vista > .cerca{max-width:560px}
+  .carta-r{max-width:760px}
 }
 
 /* ── pulsanti e piccoli pezzi ── */
@@ -300,7 +347,7 @@ dialog#scheda::backdrop{background:var(--velo)}
 /* ── fondamenta ── */
 .mattoni{display:grid;grid-template-columns:1fr auto 1fr auto 1.3fr;gap:8px 6px;align-items:center}
 .mattoni>div{background:var(--lastra);border-radius:8px;padding:8px 6px;text-align:center;display:flex;flex-direction:column;gap:2px}
-.mattoni .cn{white-space:normal}
+.mattoni .cn{white-space:normal;display:block}
 .mattoni .cn b{font-size:1.5rem;display:block}
 .mattoni .cn i{margin:0;display:block}
 .mattoni em{font-style:normal;font-size:13.5px;color:var(--tenue)}
